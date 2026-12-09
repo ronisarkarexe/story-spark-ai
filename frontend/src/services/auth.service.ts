@@ -14,6 +14,16 @@ const emitAuthChange = () => {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
 };
+const normalizeTokenPayload = (
+  decodedData: RawJwtPayload,
+): RawJwtPayload => ({
+  ...decodedData,
+  userId:
+    decodedData.userId ||
+    decodedData._id ||
+    decodedData.sub ||
+    "",
+});
 
 export type AuthUserInfo = {
   email: string;
@@ -60,45 +70,42 @@ const buildUserInfo = (decodedData: RawJwtPayload): AuthUserInfo => ({
 export const getValidDecodedToken = () => {
   const authToken = getFromLocalStorage(AUTH_KEY);
 
-  if (authToken) {
-    try {
-      const decodedData = decodeToken(authToken);
-      // decodeToken always throws on failure — it never returns null.
-      // If it throws, the catch block below handles cleanup and logging.
+  if (!authToken) return null;
 
-      validateTokenPayload(decodedData as Record<string, unknown>);
+  try {
+    const decodedData = decodeToken(authToken) as RawJwtPayload;
+    const normalizedData = normalizeTokenPayload(decodedData);
 
-      return buildUserInfo({
-        email: decodedData.email ?? "",
-        role: decodedData.role ?? "",
-        userId: decodedData.userId ?? decodedData._id ?? decodedData.sub ?? "",
-        sub: decodedData.sub,
-        name: decodedData.name ?? "",
-        postsCount: decodedData.postsCount ?? 0,
-        subscriptionType: decodedData.subscriptionType ?? "free",
-        exp: decodedData.exp ?? 0,
-        iat: decodedData.iat ?? 0,
-      });
-    } catch (error) {
-      console.error("Invalid auth token:", error);
-      removeFromLocalStorage(AUTH_KEY);
-      return null;
-    }
+    validateTokenPayload(
+      normalizedData as Record<string, unknown>,
+    );
+
+    return buildUserInfo(normalizedData);
+  } catch (error) {
+    console.error("Invalid auth token:", error);
+    removeFromLocalStorage(AUTH_KEY);
+    return null;
   }
-  return null;
 };
-
 export const storeUserInfo = ({ accessToken }: AccessToken) => {
   try {
-    const decodedData = decodeToken(accessToken);
-    validateTokenPayload(decodedData as Record<string, unknown>);
+    const decodedData = decodeToken(accessToken) as RawJwtPayload;
+    const normalizedData = normalizeTokenPayload(decodedData);
+
+    validateTokenPayload(
+      normalizedData as Record<string, unknown>,
+    );
   } catch (error) {
     console.error("Refusing to store invalid access token:", error);
-    throw new Error("Received an invalid access token. Please try logging in again.");
+
+    throw new Error(
+      "Received an invalid access token. Please try logging in again.",
+    );
   }
 
   const result = setToLocalStorage(AUTH_KEY, accessToken);
   emitAuthChange();
+
   return result;
 };
 
