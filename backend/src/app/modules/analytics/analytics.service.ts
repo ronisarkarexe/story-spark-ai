@@ -17,6 +17,11 @@ const STOP_WORDS = new Set([
 
 const SERVER_TIME_ZONE =
   Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
+
+const getLocalDayNumber = (date: Date) =>
+  Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) /
+  MILLISECONDS_PER_DAY;
 
 const runMeasuredAnalytics = async <T>(
   label: string,
@@ -66,26 +71,23 @@ const getOverview = async (token: ITokenPayload | null) => {
 
   // Calculate writing streak
   const dates = posts
-    .map((p) => new Date(p.publishedAt || p.createdAt).toDateString())
+    .map((p) => getLocalDayNumber(new Date(p.publishedAt || p.createdAt)))
     .filter((v, i, a) => a.indexOf(v) === i)
-    .sort((a, b) => new Date(b).getTime() - new Date(a).getTime());
+    .sort((a, b) => b - a);
 
   let currentStreak = 0;
-  let longestStreak = 0;
+  let longestStreak = dates.length > 0 ? 1 : 0;
   let tempStreak = 1;
 
-  const today = new Date().toDateString();
-  const yesterday = new Date(Date.now() - 86400000).toDateString();
+  const today = getLocalDayNumber(new Date());
+  const yesterday = today - 1;
 
   if (dates[0] === today || dates[0] === yesterday) {
     currentStreak = 1;
     for (let i = 1; i < dates.length; i++) {
-      const prev = new Date(dates[i - 1]);
-      const curr = new Date(dates[i]);
-      const diff = (prev.getTime() - curr.getTime()) / 86400000;
+      const diff = dates[i - 1] - dates[i];
       if (diff === 1) {
         currentStreak++;
-        tempStreak++;
       } else {
         break;
       }
@@ -93,9 +95,7 @@ const getOverview = async (token: ITokenPayload | null) => {
   }
 
   for (let i = 1; i < dates.length; i++) {
-    const prev = new Date(dates[i - 1]);
-    const curr = new Date(dates[i]);
-    const diff = (prev.getTime() - curr.getTime()) / 86400000;
+    const diff = dates[i - 1] - dates[i];
     if (diff === 1) {
       tempStreak++;
       longestStreak = Math.max(longestStreak, tempStreak);
